@@ -1882,7 +1882,8 @@ async function runStdio() {
 }
 
 async function runHttp() {
-  const app = createMcpExpressApp();
+  const host = process.env.HOST ?? process.env.MCP_HOST ?? '0.0.0.0';
+  const app = createMcpExpressApp({ host });
   const transports: Record<string, HttpSession> = {};
 
   const closeSession = async (sessionId: string) => {
@@ -2009,7 +2010,6 @@ async function runHttp() {
   });
 
   const port = getPort();
-  const host = process.env.HOST ?? process.env.MCP_HOST ?? '0.0.0.0';
   const httpServer = app.listen(port, host, () => {
     console.error(`Trello MCP server listening on http://${host}:${port}`);
     console.error('Streamable HTTP endpoint: /mcp');
