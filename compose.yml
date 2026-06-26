@@ -5,5 +5,12 @@ services:
     environment:
       TRELLO_API_KEY: ${TRELLO_API_KEY}
       TRELLO_TOKEN: ${TRELLO_TOKEN}
-    restart: 'no'
-
+      TRELLO_BOARD_ID: ${TRELLO_BOARD_ID:-}
+      TRELLO_WORKSPACE_ID: ${TRELLO_WORKSPACE_ID:-}
+      TRELLO_ALLOWED_WORKSPACES: ${TRELLO_ALLOWED_WORKSPACES:-}
+      MCP_TRANSPORT: sse
+      MCP_PORT: ${MCP_PORT:-3000}
+      MCP_HOST: 0.0.0.0
+    ports:
+      - '${MCP_PORT:-3000}:${MCP_PORT:-3000}'
+    restart: unless-stopped

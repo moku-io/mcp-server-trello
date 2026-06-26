@@ -98,9 +98,47 @@ https_proxy=http://your-proxy:8080
 # Optional: Restrict access to specific workspaces (comma-separated IDs)
 # If set, only the listed workspaces will be accessible via MCP tools
 TRELLO_ALLOWED_WORKSPACES=workspace-id-1,workspace-id-2
+
+# Optional: Transport mode. Use stdio for local MCP clients, sse/http for servers.
+MCP_TRANSPORT=stdio
+
+# Optional: HTTP server settings used when MCP_TRANSPORT=sse or MCP_TRANSPORT=http
+MCP_HOST=0.0.0.0
+MCP_PORT=3000
 ```
 
 > **Proxy Support:** If you're behind a corporate proxy or in an environment that routes traffic through a proxy, set the `https_proxy` or `HTTPS_PROXY` environment variable. The server will automatically route all Trello API requests through the specified proxy.
+
+### Server Deployment with SSE/HTTP
+
+The default transport remains `stdio` for local MCP clients. For server
+deployments, start the process with `MCP_TRANSPORT=sse` or pass `--sse`.
+This exposes both the current Streamable HTTP transport and the legacy SSE
+transport:
+
+- Streamable HTTP endpoint: `POST/GET/DELETE /mcp`
+- Legacy SSE stream endpoint: `GET /sse`
+- Legacy SSE message endpoint: `POST /messages?sessionId=<id>`
+- Liveness endpoint: `GET /healthz`
+
+Run locally with Bun:
+
+```bash
+TRELLO_API_KEY=your-api-key \
+TRELLO_TOKEN=your-token \
+MCP_TRANSPORT=sse \
+MCP_PORT=3000 \
+bun src/index.ts
+```
+
+Or use the included compose file:
+
+```bash
+TRELLO_API_KEY=your-api-key TRELLO_TOKEN=your-token docker compose up --build
+```
+
+The compose setup binds `${MCP_PORT:-3000}` and starts the MCP server in
+HTTP/SSE mode, suitable for a reverse proxy or a hosted server.
 
 You can get these values from:
 

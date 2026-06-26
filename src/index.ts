@@ -1,6 +1,12 @@
 #!/usr/bin/env node
+import { randomUUID } from 'node:crypto';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { createMcpExpressApp } from '@modelcontextprotocol/sdk/server/express.js';
+import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { TrelloClient } from './trello-client.js';
 import { TrelloHealthEndpoints, HealthEndpointSchemas } from './health/health-endpoints.js';
@@ -23,7 +29,10 @@ class TrelloServer {
 
     // Parse allowed workspaces from comma-separated string
     const allowedWorkspaceIds = allowedWorkspacesEnv
-      ? allowedWorkspacesEnv.split(',').map(id => id.trim()).filter(id => id.length > 0)
+      ? allowedWorkspacesEnv
+          .split(',')
+          .map(id => id.trim())
+          .filter(id => id.length > 0)
       : undefined;
 
     this.trelloClient = new TrelloClient({
@@ -43,12 +52,10 @@ class TrelloServer {
 
     this.setupTools();
     this.setupHealthEndpoints();
+  }
 
-    // Error handling
-    process.on('SIGINT', async () => {
-      await this.server.close();
-      process.exit(0);
-    });
+  async close() {
+    await this.server.close();
   }
 
   private handleError(error: unknown) {
@@ -80,7 +87,9 @@ class TrelloServer {
           fields: z
             .string()
             .optional()
-            .describe('Comma-separated list of fields to return (e.g., "name,idShort,labels,due,dueComplete"). Omit for all fields.'),
+            .describe(
+              'Comma-separated list of fields to return (e.g., "name,idShort,labels,due,dueComplete"). Omit for all fields.'
+            ),
           nameFilter: z
             .string()
             .trim()
@@ -446,7 +455,7 @@ class TrelloServer {
           position: z
             .string()
             .refine(
-              (val) => {
+              val => {
                 if (val === 'top' || val === 'bottom') return true;
                 const num = Number(val);
                 return num > 0 && isFinite(num);
@@ -654,11 +663,10 @@ class TrelloServer {
               'ID of the Trello board where the card exists (uses default if not provided)'
             ),
           cardId: z.string().describe('ID of the card to attach the image to'),
-          imageData: z.string().describe('Base64 encoded image data or data URL (e.g., data:image/png;base64,...)'),
-          name: z
+          imageData: z
             .string()
-            .optional()
-            .describe('Optional name for the attachment'),
+            .describe('Base64 encoded image data or data URL (e.g., data:image/png;base64,...)'),
+          name: z.string().optional().describe('Optional name for the attachment'),
           mimeType: z
             .string()
             .optional()
@@ -1041,7 +1049,9 @@ class TrelloServer {
           cardId: z
             .string()
             .optional()
-            .describe('ID of the card to scope checklist search to (recommended to avoid ambiguity)'),
+            .describe(
+              'ID of the card to scope checklist search to (recommended to avoid ambiguity)'
+            ),
           boardId: z
             .string()
             .optional()
@@ -1071,7 +1081,9 @@ class TrelloServer {
           cardId: z
             .string()
             .optional()
-            .describe('ID of the card to scope checklist search to (recommended to avoid ambiguity)'),
+            .describe(
+              'ID of the card to scope checklist search to (recommended to avoid ambiguity)'
+            ),
           boardId: z
             .string()
             .optional()
@@ -1080,7 +1092,12 @@ class TrelloServer {
       },
       async ({ text, checkListName, cardId, boardId }) => {
         try {
-          const item = await this.trelloClient.addChecklistItem(text, checkListName, cardId, boardId);
+          const item = await this.trelloClient.addChecklistItem(
+            text,
+            checkListName,
+            cardId,
+            boardId
+          );
           return {
             content: [{ type: 'text' as const, text: JSON.stringify(item, null, 2) }],
           };
@@ -1100,7 +1117,9 @@ class TrelloServer {
           cardId: z
             .string()
             .optional()
-            .describe('ID of the card to scope checklist search to (recommended to avoid ambiguity)'),
+            .describe(
+              'ID of the card to scope checklist search to (recommended to avoid ambiguity)'
+            ),
           boardId: z
             .string()
             .optional()
@@ -1132,7 +1151,9 @@ class TrelloServer {
           cardId: z
             .string()
             .optional()
-            .describe('ID of the card to scope checklist search to (recommended to avoid ambiguity)'),
+            .describe(
+              'ID of the card to scope checklist search to (recommended to avoid ambiguity)'
+            ),
           boardId: z
             .string()
             .optional()
@@ -1161,7 +1182,9 @@ class TrelloServer {
           cardId: z
             .string()
             .optional()
-            .describe('ID of the card to scope checklist search to (recommended to avoid ambiguity)'),
+            .describe(
+              'ID of the card to scope checklist search to (recommended to avoid ambiguity)'
+            ),
           boardId: z
             .string()
             .optional()
@@ -1190,7 +1213,8 @@ class TrelloServer {
       'update_checklist_item',
       {
         title: 'Update Checklist Item',
-        description: 'Update a checklist item name, state, position, due date, reminder, or assigned member',
+        description:
+          'Update a checklist item name, state, position, due date, reminder, or assigned member',
         inputSchema: {
           cardId: z.string().describe('ID of the card containing the checklist item'),
           checkItemId: z.string().describe('ID of the checklist item to update'),
@@ -1207,7 +1231,9 @@ class TrelloServer {
             .string()
             .nullable()
             .optional()
-            .describe('New due date for the checklist item in ISO 8601 format, or null to clear it'),
+            .describe(
+              'New due date for the checklist item in ISO 8601 format, or null to clear it'
+            ),
           dueReminder: z
             .number()
             .nullable()
@@ -1439,9 +1465,7 @@ class TrelloServer {
           'Copy/duplicate a Trello card to any list (even on a different board). Copies all properties by default including checklists, attachments, comments, labels, etc.',
         inputSchema: {
           sourceCardId: z.string().describe('ID of the source card to copy'),
-          listId: z
-            .string()
-            .describe('ID of the destination list (can be on a different board)'),
+          listId: z.string().describe('ID of the destination list (can be on a different board)'),
           name: z
             .string()
             .optional()
@@ -1489,16 +1513,14 @@ class TrelloServer {
         description:
           'Copy a checklist (with all its items) from one card to another. Works across different boards.',
         inputSchema: {
-          sourceChecklistId: z
-            .string()
-            .describe('ID of the source checklist to copy'),
-          cardId: z
-            .string()
-            .describe('ID of the destination card to copy the checklist to'),
+          sourceChecklistId: z.string().describe('ID of the source checklist to copy'),
+          cardId: z.string().describe('ID of the destination card to copy the checklist to'),
           name: z
             .string()
             .optional()
-            .describe('Override the name of the copied checklist (defaults to source checklist name)'),
+            .describe(
+              'Override the name of the copied checklist (defaults to source checklist name)'
+            ),
           pos: z
             .string()
             .optional()
@@ -1536,10 +1558,7 @@ class TrelloServer {
               z.object({
                 name: z.string().describe('Name of the card'),
                 description: z.string().optional().describe('Description of the card'),
-                dueDate: z
-                  .string()
-                  .optional()
-                  .describe('Due date for the card (ISO 8601 format)'),
+                dueDate: z.string().optional().describe('Due date for the card (ISO 8601 format)'),
                 start: z
                   .string()
                   .optional()
@@ -1591,7 +1610,7 @@ class TrelloServer {
           const fields = await this.trelloClient.getBoardCustomFields(boardId);
 
           const fieldsWithOptions = await Promise.all(
-            fields.map(async (field) => {
+            fields.map(async field => {
               if (field.type !== 'list') {
                 return field;
               }
@@ -1609,9 +1628,7 @@ class TrelloServer {
           );
 
           return {
-            content: [
-              { type: 'text' as const, text: JSON.stringify(fieldsWithOptions, null, 2) },
-            ],
+            content: [{ type: 'text' as const, text: JSON.stringify(fieldsWithOptions, null, 2) }],
           };
         } catch (error) {
           return this.handleError(error);
@@ -1709,7 +1726,8 @@ class TrelloServer {
       'download_attachment',
       {
         title: 'Download Attachment',
-        description: 'Download an attachment from a card. Returns base64-encoded data that can be saved or viewed.',
+        description:
+          'Download an attachment from a card. Returns base64-encoded data that can be saved or viewed.',
         inputSchema: {
           cardId: z.string().describe('ID of the card containing the attachment'),
           attachmentId: z.string().describe('ID of the attachment to download'),
@@ -1741,11 +1759,15 @@ class TrelloServer {
             content: [
               {
                 type: 'text' as const,
-                text: JSON.stringify({
-                  fileName: result.fileName,
-                  mimeType: result.mimeType,
-                  data: result.data,
-                }, null, 2),
+                text: JSON.stringify(
+                  {
+                    fileName: result.fileName,
+                    mimeType: result.mimeType,
+                    data: result.data,
+                  },
+                  null,
+                  2
+                ),
               },
             ],
           };
@@ -1815,17 +1837,212 @@ class TrelloServer {
     });
   }
 
-  async run() {
-    const transport = new StdioServerTransport();
+  async connect(transport: Transport) {
     // Load configuration before starting the server
     await this.trelloClient.loadConfig().catch(() => {
       // Continue with default config if loading fails
     });
     await this.server.connect(transport);
   }
+
+  async runStdio() {
+    const transport = new StdioServerTransport();
+    await this.connect(transport);
+  }
 }
 
-const server = new TrelloServer();
-server.run().catch(() => {
-  // Silently handle errors to avoid interfering with MCP protocol
+type HttpTransport = StreamableHTTPServerTransport | SSEServerTransport;
+type HttpSession = {
+  transport: HttpTransport;
+  server: TrelloServer;
+  closing: boolean;
+};
+
+function getPort() {
+  const port = Number(process.env.PORT ?? process.env.MCP_PORT ?? 3000);
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
+    throw new Error('PORT or MCP_PORT must be a valid TCP port number');
+  }
+  return port;
+}
+
+function getTransportMode() {
+  const cliMode =
+    process.argv.includes('--sse') || process.argv.includes('--http') ? 'sse' : undefined;
+  return (cliMode ?? process.env.MCP_TRANSPORT ?? 'stdio').toLowerCase();
+}
+
+async function runStdio() {
+  const server = new TrelloServer();
+  process.on('SIGINT', async () => {
+    await server.close();
+    process.exit(0);
+  });
+  await server.runStdio();
+}
+
+async function runHttp() {
+  const app = createMcpExpressApp();
+  const transports: Record<string, HttpSession> = {};
+
+  const closeSession = async (sessionId: string) => {
+    const entry = transports[sessionId];
+    if (!entry || entry.closing) {
+      return;
+    }
+
+    entry.closing = true;
+    delete transports[sessionId];
+    entry.transport.onclose = undefined;
+    await entry.server.close().catch(() => {});
+    await entry.transport.close().catch(() => {});
+  };
+
+  app.get('/healthz', (_req, res) => {
+    res.json({
+      status: 'ok',
+      transport: 'http',
+      endpoints: {
+        streamableHttp: '/mcp',
+        legacySse: '/sse',
+        legacyMessages: '/messages',
+      },
+    });
+  });
+
+  app.all('/mcp', async (req, res) => {
+    try {
+      const sessionId = req.headers['mcp-session-id'];
+      const normalizedSessionId = Array.isArray(sessionId) ? sessionId[0] : sessionId;
+      let entry = normalizedSessionId ? transports[normalizedSessionId] : undefined;
+
+      if (entry && !(entry.transport instanceof StreamableHTTPServerTransport)) {
+        res.status(400).json({
+          jsonrpc: '2.0',
+          error: {
+            code: -32000,
+            message: 'Bad Request: Session exists but uses a different transport protocol',
+          },
+          id: null,
+        });
+        return;
+      }
+
+      if (!entry) {
+        if (normalizedSessionId || req.method !== 'POST' || !isInitializeRequest(req.body)) {
+          res.status(400).json({
+            jsonrpc: '2.0',
+            error: {
+              code: -32000,
+              message: 'Bad Request: No valid session ID provided',
+            },
+            id: null,
+          });
+          return;
+        }
+
+        const transport = new StreamableHTTPServerTransport({
+          sessionIdGenerator: () => randomUUID(),
+          onsessioninitialized: newSessionId => {
+            transports[newSessionId] = entry!;
+          },
+        });
+        const server = new TrelloServer();
+        entry = { transport, server, closing: false };
+        transport.onclose = async () => {
+          const sid = transport.sessionId;
+          if (sid) {
+            await closeSession(sid);
+          }
+        };
+        await server.connect(transport);
+      }
+
+      await (entry.transport as StreamableHTTPServerTransport).handleRequest(req, res, req.body);
+    } catch (error) {
+      console.error('Error handling MCP Streamable HTTP request:', error);
+      if (!res.headersSent) {
+        res.status(500).json({
+          jsonrpc: '2.0',
+          error: { code: -32603, message: 'Internal server error' },
+          id: null,
+        });
+      }
+    }
+  });
+
+  app.get('/sse', async (_req, res) => {
+    try {
+      const transport = new SSEServerTransport('/messages', res);
+      const server = new TrelloServer();
+      transports[transport.sessionId] = { transport, server, closing: false };
+      res.on('close', async () => {
+        await closeSession(transport.sessionId);
+      });
+      await server.connect(transport);
+    } catch (error) {
+      console.error('Error handling MCP SSE connection:', error);
+      if (!res.headersSent) {
+        res.status(500).send('Internal server error');
+      }
+    }
+  });
+
+  app.post('/messages', async (req, res) => {
+    try {
+      const sessionId = req.query.sessionId;
+      const normalizedSessionId = Array.isArray(sessionId) ? sessionId[0] : sessionId;
+      const entry = normalizedSessionId ? transports[normalizedSessionId] : undefined;
+
+      if (!entry || !(entry.transport instanceof SSEServerTransport)) {
+        res.status(400).send('No SSE transport found for sessionId');
+        return;
+      }
+
+      await entry.transport.handlePostMessage(req, res, req.body);
+    } catch (error) {
+      console.error('Error handling MCP SSE message:', error);
+      if (!res.headersSent) {
+        res.status(500).send('Internal server error');
+      }
+    }
+  });
+
+  const port = getPort();
+  const host = process.env.HOST ?? process.env.MCP_HOST ?? '0.0.0.0';
+  const httpServer = app.listen(port, host, () => {
+    console.error(`Trello MCP server listening on http://${host}:${port}`);
+    console.error('Streamable HTTP endpoint: /mcp');
+    console.error('Legacy SSE endpoint: /sse, messages: /messages');
+  });
+
+  const shutdown = async () => {
+    for (const sessionId of Object.keys(transports)) {
+      await closeSession(sessionId);
+    }
+    httpServer.close(() => process.exit(0));
+  };
+
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}
+
+const mode = getTransportMode();
+
+const runner =
+  mode === 'stdio' ? runStdio : mode === 'sse' || mode === 'http' ? runHttp : undefined;
+
+if (!runner) {
+  console.error(`Unsupported MCP_TRANSPORT "${mode}". Use "stdio" or "sse".`);
+  process.exit(1);
+}
+
+runner().catch(error => {
+  if (mode === 'stdio') {
+    // Silently handle errors to avoid interfering with the MCP stdio protocol.
+    process.exit(1);
+  }
+
+  console.error('Failed to start Trello MCP server:', error);
+  process.exit(1);
 });

@@ -62,6 +62,8 @@
     "build:types": "tsc --emitDeclarationOnly || echo 'Warning: Type declarations generation failed, but build succeeded'",
     "build:prod": "npm run build",
     "dev": "bun --watch src/index.ts",
+    "start:stdio": "bun src/index.ts",
+    "start:sse": "MCP_TRANSPORT=sse bun src/index.ts",
     "versionbump": "bun ./scripts/versionbump.js",
     "versionbump:patch": "bun run versionbump --patch",
     "versionbump:minor": "bun run versionbump --minor",

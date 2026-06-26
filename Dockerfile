@@ -5,9 +5,6 @@ LABEL org.opencontainers.image.source=https://github.com/delorenj/mcp-server-tre
 # Set the working directory to /app
 WORKDIR /app
 
-# Install build dependencies
-RUN apk add --no-cache python3 make g++
-
 # Copy package files first to leverage Docker cache
 COPY package.json bun.lock ./
 
@@ -37,6 +34,7 @@ RUN bun install --production --frozen
 # The environment variables should be passed at runtime, not baked into the image
 # They can be provided via docker run -e or docker compose environment section
 ENV NODE_ENV=production
+EXPOSE 3000
 
 # Run the MCP server using Bun
 CMD ["bun", "build/index.js"]
